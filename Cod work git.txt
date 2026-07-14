@@ -1,0 +1,141 @@
+# -*- coding: utf-8 -*-
+import pika
+import json
+import time
+import os
+from fpdf import FPDF
+
+def generar_pdf_fisico(datos):
+    """Crea un documento PDF estructurado en la carpeta static del servidor"""
+    try:
+        # 1. Detectamos la ubicación real de este script
+        ruta_script = os.path.dirname(os.path.abspath(__file__))
+        
+        # 2. Subimos un nivel para posicionarnos en la raíz del proyecto
+        ruta_raiz = os.path.dirname(ruta_script) 
+        
+        # 3. Construimos la ruta absoluta hacia la carpeta compartida de reportes
+        carpeta_destino = os.path.join(ruta_raiz, 'static', 'reportes')
+        
+        if not os.path.exists(carpeta_destino):
+            os.makedirs(carpeta_destino)
+            
+        id_orden = datos.get('id_orden', 'SIN_ID').lower()
+        nombre_archivo = f"reporte_orden_{id_orden}.pdf"
+        ruta_completa = os.path.join(carpeta_destino, nombre_archivo)
+        
+        print(f"📍 [DEBUG-WORKER] Guardando archivo físico en: {ruta_completa}")
+        
+        # Instanciamos el constructor del PDF
+        pdf = FPDF(orientation="P", unit="mm", format="A4")
+        pdf.add_page()
+        
+        # ---- ENCABEZADO CORPORATIVO ----
+        pdf.set_fill_color(15, 23, 42)
+        pdf.rect(0, 0, 210, 35, 'F')
+        
+        pdf.set_font("Arial", "B", 18)
+        pdf.set_text_color(255, 255, 255)
+        pdf.text(15, 15, "GEAR TECNIC SYSTEM")
+        
+        pdf.set_font("Arial", "", 10)
+        pdf.set_text_color(200, 200, 200)
+        pdf.text(15, 22, "Reporte Automatizado de Auditoria de Mantenimiento")
+        pdf.text(150, 15, f"Fecha: {time.strftime('%Y-%m-%d')}")
+        
+        # ---- CUERPO DEL REPORTE ----
+        pdf.set_text_color(30, 41, 59)
+        pdf.set_font("Arial", "B", 14)
+        pdf.ln(30)
+        pdf.cell(0, 10, f"Resumen Técnico de la Orden #{id_orden}", ln=True)
+        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+        pdf.ln(5)
+        
+        # Cuadrícula de datos de la Orden
+        pdf.set_font("Arial", "B", 11)
+        pdf.cell(45, 8, "ID de Maquinaria:", 0)
+        pdf.set_font("Arial", "", 11)
+        pdf.cell(0, 8, str(datos.get('maquina')), ln=True)
+        
+        pdf.set_font("Arial", "B", 11)
+        pdf.cell(45, 8, "Prioridad Asignada:", 0)
+        pdf.set_font("Arial", "", 11)
+        pdf.cell(0, 8, str(datos.get('prioridad')).upper(), ln=True)
+        
+        pdf.set_font("Arial", "B", 11)
+        pdf.cell(45, 8, "Solicitado por:", 0)
+        pdf.set_font("Arial", "", 11)
+        pdf.cell(0, 8, str(datos.get('solicitante')), ln=True)
+        
+        pdf.ln(5)
+        pdf.set_font("Arial", "B", 11)
+        pdf.cell(0, 8, "Descripcion Critica del Fallo:", ln=True)
+        pdf.set_font("Arial", "", 11)
+        pdf.multi_cell(0, 6, str(datos.get('descripcion')))
+        
+        # ---- PIE DE PÁGINA ----
+        pdf.set_y(-25)
+        pdf.set_font("Arial", "I", 8)
+        pdf.set_text_color(150, 150, 150)
+        pdf.cell(0, 10, "Este documento es un registro digital protegido e inmutable generado via RabbitMQ Broker.", align="C")
+        
+        # Guardar archivo en disco
+        pdf.output(ruta_completa)
+        print(f"💾 [ARCHIVO] PDF generado exitosamente en: {ruta_completa}")
+        return nombre_archivo
+        
+    except Exception as error_pdf:
+        print(f"❌ Error crítico estructurando el PDF: {error_pdf}")
+        return None
+
+def procesar_tarea_auditoria(ch, method, properties, body):
+    """Manejador de mensajes de RabbitMQ que activa la creación del archivo"""
+    try:
+        datos_orden = json.loads(body.decode('utf-8'))
+        
+        print("\n==================================================")
+        print("📥 [MICROSERVICIO] Nueva tarea recibida desde el Broker")
+        print(f"🆔 ID Orden: {datos_orden.get('id_orden')}")
+        print("--------------------------------------------------")
+        
+        print("⏳ Ejecutando motor de Reportes (FPDF2)...")
+        archivo_generado = generar_pdf_fisico(datos_orden)
+        
+        if archivo_generado:
+            print(f"✅ [ÉXITO] Archivo '{archivo_generado}' consolidado en el FileSystem.")
+            
+        print("==================================================")
+        ch.basic_ack(delivery_tag=method.delivery_tag)
+        
+    except Exception as e:
+        print(f"❌ Error procesando la tarea en el microservicio: {e}")
+
+def iniciar_microservicio():
+    """Mantiene la conexión persistente con el Message Broker"""
+    try:
+        conexion = pika.BlockingConnection(pika.ConnectionParameters(host='localhost'))
+        canal = conexion.channel()
+        
+        canal.exchange_declare(exchange='gear_tecnic_exchange', exchange_type='direct')
+        canal.queue_declare(queue='cola_auditoria_reportes', durable=True)
+        
+        for prioridad in ['alta', 'media', 'baja']:
+            canal.queue_bind(
+                exchange='gear_tecnic_exchange',
+                queue='cola_auditoria_reportes',
+                routing_key=f"orden.{prioridad}"
+            )
+        
+        canal.basic_qos(prefetch_count=1)
+        canal.basic_consume(queue='cola_auditoria_reportes', on_message_callback=procesar_tarea_auditoria)
+        
+        print("🤖 [MICROSERVICIO] Escuchando activamente a RabbitMQ. Esperando órdenes...")
+        canal.start_consuming()
+        
+    except KeyboardInterrupt:
+        print("\n🛑 Microservicio detenido por el usuario.")
+    except Exception as e:
+        print(f"❌ Error de conexión en el microservicio: {e}")
+
+if __name__ == '__main__':
+    iniciar_microservicio()

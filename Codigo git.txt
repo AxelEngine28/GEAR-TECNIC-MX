@@ -1,0 +1,562 @@
+# -*- coding: utf-8 -*-
+from flask import Flask, render_template, request, redirect, url_for, session, flash, send_from_directory
+from werkzeug.security import generate_password_hash, check_password_hash
+import pika
+import json
+import pyodbc
+import uuid
+import secrets
+import os
+import sys
+
+# =====================================================
+# CONFIGURACIÓN DE ENTORNO Y BLINDAJE DE RUTAS
+# =====================================================
+if sys.platform == 'win32':
+    import io
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
+base_dir = os.path.dirname(os.path.abspath(__file__))
+app = Flask(__name__, template_folder=os.path.join(base_dir, 'templates'))
+
+app.secret_key = os.getenv('FLASK_SECRET_KEY', secrets.token_hex(32))
+
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SECURE'] = False  
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax' 
+
+def obtener_conexion():
+    return pyodbc.connect(
+        'DRIVER={ODBC Driver 18 for SQL Server};'
+        'SERVER=localhost,1433;'
+        'DATABASE=Base Mantenimiento;'
+        'Trusted_Connection=yes;'
+        'TrustServerCertificate=yes;'
+        'Encrypt=no;'
+    )
+
+def enviar_evento_a_rabbitmq(datos_evento):
+    """Envía alertas de órdenes, compras y reportes de costos al Broker."""
+    try:
+        conexion = pika.BlockingConnection(pika.ConnectionParameters(host='localhost'))
+        canal = conexion.channel()
+        canal.exchange_declare(exchange='gear_tecnic_exchange', exchange_type='direct')
+        
+        # Enrutamiento corregido de 'notificacion.' a 'orden.' para que el worker consuma el mensaje[cite: 1]
+        routing_key = f"orden.{datos_evento.get('prioridad', 'media').lower()}"
+        
+        canal.basic_publish(
+            exchange='gear_tecnic_exchange',
+            routing_key=routing_key,
+            body=json.dumps(datos_evento),
+            properties=pika.BasicProperties(delivery_mode=2)
+        )
+        conexion.close()
+        print(f"🚀 [RabbitMQ] Evento [{datos_evento.get('evento')}] enviado al microservicio de reportes.")
+    except Exception as e:
+        print(f"❌ [RabbitMQ] Error de comunicación: {e}")
+
+def requiere_login(rol_esperado=None):
+    if 'id_usuario' not in session:
+        return False
+    if rol_esperado and session.get('rol', '').lower() != rol_esperado.lower():
+        return False
+    return True
+
+# =====================================================
+# LOGIN / LOGOUT Y AUTOCATÁLOGO PÚBLICO
+# =====================================================
+@app.route('/', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        nombre_usuario = request.form['nombre_usuario'].strip()
+        contraseña = request.form['contraseña'].strip()
+
+        if nombre_usuario == "invitado.expo" and contraseña == "expo2026":
+            session['id_usuario'] = "00000000-0000-0000-0000-000000000000"
+            session['rol'] = "Gerente"
+            session['nombre_usuario'] = "Gerente de Pruebas"
+            return redirect(url_for('panel_gerente'))
+            
+        if nombre_usuario == "tecnico.expo" and contraseña == "expo2026":
+            session['id_usuario'] = "11111111-1111-1111-1111-111111111111"
+            session['rol'] = "Tecnico"
+            session['nombre_usuario'] = "Técnico Eléctrico de Pruebas"
+            return redirect(url_for('panel_tecnico'))
+
+        try:
+            conexion = obtener_conexion()
+            cursor = conexion.cursor()
+            cursor.execute(
+                "SELECT CAST(id_usuario AS VARCHAR(36)), RTRIM(contraseña), RTRIM(rol), estado FROM Usuario WHERE RTRIM(nombre_usuario) = ? AND estado = 1",
+                nombre_usuario
+            )
+            resultado = cursor.fetchone()
+            cursor.close()
+            conexion.close()
+        except Exception as e:
+            flash('Error de conexión con el servidor de base de datos.')
+            return render_template('login.html')
+
+        if resultado:
+            if check_password_hash(resultado[1], contraseña) or resultado[1] == contraseña:
+                session['id_usuario'] = str(resultado[0])
+                session['rol'] = resultado[2]
+                session['nombre_usuario'] = nombre_usuario
+
+                rol_usuario = resultado[2].lower()
+                if rol_usuario == 'cliente': return redirect(url_for('panel_cliente'))
+                elif rol_usuario == 'tecnico': return redirect(url_for('panel_tecnico'))
+                elif rol_usuario == 'gerente': return redirect(url_for('panel_gerente'))
+            else:
+                flash('Contraseña incorrecta.')
+        else:
+            flash('Usuario incorrecto o inactivo.')
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute("SELECT nombre, modelo, precio_venta FROM Maquina WHERE tipo_propietario = 'Empresa' AND activo = 1")
+        maquinas = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+        cursor.execute("SELECT codigo, nombre, stock, precio FROM Refaccion WHERE estado = 1")
+        refacciones = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+        cursor.close()
+        conexion.close()
+    except:
+        maquinas, refacciones = [], []
+
+    return render_template('login.html', maquinas=maquinas, refacciones=refacciones)
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
+# =====================================================
+# GESTIÓN DE PERFIL: CAMBIO DE CONTRASEÑA
+# =====================================================
+@app.route('/cambiar_password', methods=['POST'])
+def cambiar_password():
+    if 'id_usuario' not in session:
+        return redirect(url_for('login'))
+        
+    actual = request.form['pass_actual'].strip()
+    nueva = request.form['pass_nueva'].strip()
+    uid = uuid.UUID(session['id_usuario'])
+    
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute("SELECT contraseña FROM Usuario WHERE id_usuario = ?", uid)
+        pass_bd = cursor.fetchone()[0]
+        
+        if check_password_hash(pass_bd, actual) or pass_bd == actual:
+            nuevo_hash = generate_password_hash(nueva)
+            cursor.execute("UPDATE Usuario SET contraseña = ?, ultima_modificacion = GETDATE() WHERE id_usuario = ?", (nuevo_hash, uid))
+            conexion.commit()
+            flash('Tu contraseña ha sido actualizada con éxito.', 'success')
+        else:
+            flash('La contraseña actual ingresada es incorrecta.', 'error')
+            
+        cursor.close()
+        conexion.close()
+    except Exception as e:
+        flash('Error al procesar la actualización de seguridad.')
+        
+    return redirect(url_for('panel_' + session.get('rol').lower()))
+
+# =====================================================
+# REGISTRO DE NUEVOS CLIENTES
+# =====================================================
+@app.route('/registrar', methods=['GET', 'POST'])
+def registrar():
+    if request.method == 'POST':
+        nombre_usuario = request.form['nombre_usuario'].strip()
+        contraseña = request.form['contraseña'].strip()
+
+        if not nombre_usuario or not contraseña:
+            flash('Todos los campos son obligatorios.')
+            return render_template('registro.html')
+
+        password_encriptada = generate_password_hash(contraseña)
+
+        try:
+            conexion = obtener_conexion()
+            cursor = conexion.cursor()
+            cursor.execute("SELECT id_usuario FROM Usuario WHERE nombre_usuario = ?", nombre_usuario)
+            if cursor.fetchone():
+                flash('El nombre de usuario ya existe.')
+                return render_template('registro.html')
+
+            cursor.execute(
+                "INSERT INTO Usuario (id_usuario, nombre_usuario, contraseña, rol, estado) VALUES (NEWID(), ?, ?, 'Cliente', 1)",
+                (nombre_usuario, password_encriptada)
+            )
+            conexion.commit()
+            cursor.close()
+            conexion.close()
+            flash('¡Registro exitoso! Ya puedes iniciar sesión.', 'success')
+            return redirect(url_for('login'))
+        except Exception as e:
+            flash('Error interno al crear la cuenta.')
+    return render_template('registro.html')
+
+# =====================================================
+# ACCIONES DEL GERENTE
+# =====================================================
+@app.route('/gerente/crear_usuario', methods=['POST'])
+def gerente_crear_usuario():
+    if not requiere_login('gerente'): return redirect(url_for('login'))
+    nombre_usuario = request.form['nombre_usuario'].strip()
+    contraseña = request.form['contraseña'].strip()
+    rol_nuevo = request.form['rol']
+    
+    password_cifrada = generate_password_hash(contraseña)
+    nuevo_uid = uuid.uuid4()
+    
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute(
+            "INSERT INTO Usuario (id_usuario, nombre_usuario, contraseña, rol, estado) VALUES (?, ?, ?, ?, 1)",
+            (nuevo_uid, nombre_usuario, password_cifrada, rol_nuevo)
+        )
+        if rol_nuevo.lower() == 'tecnico':
+            cursor.execute("INSERT INTO Tecnico (id_tecnico, nombre, activo) VALUES (?, ?, 1)", (nuevo_uid, nombre_usuario))
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        flash(f'Empleado [{rol_nuevo}] pre-registrado exitosamente.', 'success')
+    except Exception as e:
+        flash('No se pudo registrar the nuevo usuario.')
+    return redirect(url_for('panel_gerente'))
+
+@app.route('/gerente/crear_refaccion', methods=['POST'])
+def crear_refaccion():
+    if not requiere_login('gerente'): return redirect(url_for('login'))
+    codigo = request.form['codigo'].strip()
+    nombre = request.form['nombre'].strip()
+    stock = int(request.form['stock'])
+    precio = float(request.form['precio'])
+    proveedor = request.form['proveedor'].strip()
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute(
+            "INSERT INTO Refaccion (id_refaccion, codigo, nombre, stock, precio, proveedor, estado) VALUES (NEWID(), ?, ?, ?, ?, ?, 1)",
+            (codigo, nombre, stock, precio, proveedor)
+        )
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        flash('Refacción registrada correctamente en el inventario.', 'success')
+    except:
+        flash('No se pudo registrar la refacción.')
+    return redirect(url_for('panel_gerente'))
+
+@app.route('/gerente/crear_maquina_catalogo', methods=['POST'])
+def crear_maquina_catalogo():
+    if not requiere_login('gerente'): return redirect(url_for('login'))
+    nombre = request.form['nombre'].strip()
+    modelo = request.form['modelo'].strip()
+    precio_venta = float(request.form['precio_venta'])
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute(
+            "INSERT INTO Maquina (id_maquina, id_cliente, nombre, modelo, precio_venta, tipo_propietario, estado, activo) VALUES (NEWID(), NULL, ?, ?, ?, 'Empresa', 'Operativa', 1)",
+            (nombre, modelo, precio_venta)
+        )
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        flash('Nueva máquina añadida exitosamente al catálogo comercial.', 'success')
+    except:
+        flash('No se pudo publicar la máquina.')
+    return redirect(url_for('panel_gerente'))
+
+@app.route('/gerente/crear_orden', methods=['POST'])
+def crear_orden():
+    if not requiere_login('gerente'): return redirect(url_for('login'))
+    id_maquina = request.form['id_maquina']
+    id_tecnico = request.form['id_tecnico']
+    descripcion = request.form['descripcion'].strip()
+    prioridad = request.form['prioridad']
+    costo_mano_obra = float(request.form.get('costo_mano_obra', 0.0))
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute("SELECT id_estado FROM Estado_Orden WHERE nombre_estado = 'Pendiente'")
+        id_estado_pendiente = cursor.fetchone()[0]
+
+        nueva_orden_id = uuid.uuid4()
+        cursor.execute(
+            "INSERT INTO Orden_Trabajo (id_orden, id_maquina, id_tecnico, id_estado, descripcion, prioridad, costo_mano_obra) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (nueva_orden_id, uuid.UUID(id_maquina), uuid.UUID(id_tecnico), id_estado_pendiente, descripcion, prioridad, costo_mano_obra)
+        )
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        
+        enviar_evento_a_rabbitmq({
+            "evento": "ORDEN_ASIGNADA",
+            "id_orden": str(nueva_orden_id),
+            "descripcion": descripcion,
+            "prioridad": prioridad,
+            "costo_base_mano_obra": costo_mano_obra,
+            "solicitante": "Gerente"
+        })
+        flash('Orden creada con cotización base asignada.', 'success')
+    except:
+        flash('Error al generar la orden.')
+    return redirect(url_for('panel_gerente'))
+
+# =====================================================
+# PANEL Y ACCIONES DEL CLIENTE
+# =====================================================
+@app.route('/panel_cliente')
+def panel_cliente():
+    if not requiere_login('cliente'): return redirect(url_for('login'))
+    id_cliente_uuid = uuid.UUID(session['id_usuario'])
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+
+    cursor.execute("SELECT id_maquina, nombre, modelo, ubicacion, estado FROM Maquina WHERE id_cliente = ? AND activo = 1", id_cliente_uuid)
+    maquinas = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.execute(
+        "SELECT o.id_orden, m.nombre AS maquina, eo.nombre_estado, o.prioridad, ISNULL(o.costo_mano_obra, 0) as costo FROM Orden_Trabajo o JOIN Maquina m ON o.id_maquina = m.id_maquina JOIN Estado_Orden eo ON o.id_estado = eo.id_estado WHERE m.id_cliente = ?",
+        id_cliente_uuid
+    )
+    ordenes = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+    
+    cursor.execute("SELECT id_maquina, nombre, modelo, precio_venta FROM Maquina WHERE tipo_propietario = 'Empresa' AND activo = 1")
+    catalogo = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.close()
+    conexion.close()
+    return render_template('panel_cliente.html', maquinas=maquinas, ordenes=ordenes, catalogo=catalogo)
+
+@app.route('/cliente/simular_compra/<id_maquina>', methods=['POST'])
+def cliente_simular_compra(id_maquina):
+    if not requiere_login('cliente'): return redirect(url_for('login'))
+    
+    precio_final = 0.0
+    nombre_maquina = "Máquina Desconocida"
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute("SELECT precio_venta, nombre FROM Maquina WHERE id_maquina = ?", uuid.UUID(id_maquina))
+        row = cursor.fetchone()
+        if row:
+            precio_final = float(row[0])
+            nombre_maquina = row[1]
+        cursor.close()
+        conexion.close()
+    except Exception as e:
+        print(f"Error extrayendo precio: {e}")
+        
+    enviar_evento_a_rabbitmq({
+        "evento": "COMPRA_SOLICITADA",
+        "id_articulo": id_maquina,
+        "articulo": nombre_maquina,
+        "usuario": session.get('nombre_usuario'),
+        "monto_total_transaccion": precio_final,
+        "prioridad": "Baja"
+    })
+    flash(f'Solicitud de compra procesada por ${precio_final:,.2f} MXN. Notificación de cobranza enviada al Gerente.', 'success')
+    return redirect(url_for('panel_cliente'))
+
+@app.route('/cliente/registrar_maquina', methods=['POST'])
+def cliente_registrar_maquina():
+    if not requiere_login('cliente'): return redirect(url_for('login'))
+    nombre = request.form['nombre'].strip()
+    modelo = request.form['modelo'].strip()
+    ubicacion = request.form['ubicacion'].strip()
+    id_cliente_uuid = uuid.UUID(session['id_usuario'])
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute(
+            "INSERT INTO Maquina (id_maquina, id_cliente, nombre, modelo, ubicacion, estado, tipo_propietario, activo) VALUES (NEWID(), ?, ?, ?, ?, 'Necesita Mantenimiento', 'Propia', 1)",
+            (id_cliente_uuid, nombre, modelo, ubicacion)
+        )
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        flash('Equipo registrado bajo su propiedad.', 'success')
+    except:
+        flash('No se pudo registrar la máquina.')
+    return redirect(url_for('panel_cliente'))
+
+@app.route('/cliente/crear_orden', methods=['POST'])
+def cliente_crear_orden():
+    if not requiere_login('cliente'): return redirect(url_for('login'))
+    id_maquina = request.form['id_maquina']
+    descripcion = request.form['descripcion'].strip()
+    prioridad = request.form['prioridad']
+
+    try:
+        conexion = obtener_conexion()
+        cursor = conexion.cursor()
+        cursor.execute("SELECT id_estado FROM Estado_Orden WHERE nombre_estado = 'Pendiente'")
+        id_estado_pendiente = cursor.fetchone()[0]
+
+        # Traemos el nombre real de la máquina para pasárselo al worker
+        cursor.execute("SELECT nombre FROM Maquina WHERE id_maquina = ?", uuid.UUID(id_maquina))
+        nombre_maquina = cursor.fetchone()[0]
+
+        nueva_orden_id = uuid.uuid4()
+        cursor.execute(
+            "INSERT INTO Orden_Trabajo (id_orden, id_maquina, id_tecnico, id_estado, descripcion, prioridad, costo_mano_obra) VALUES (?, ?, NULL, ?, ?, ?, 0.0)",
+            (nueva_orden_id, uuid.UUID(id_maquina), id_estado_pendiente, descripcion, prioridad)
+        )
+        conexion.commit()
+        cursor.close()
+        conexion.close()
+        
+        # Corrección de variable 'priority' a 'prioridad' y añadido el campo 'maquina'[cite: 1]
+        enviar_evento_a_rabbitmq({
+            "evento": "SOLICITUD_MANTENIMIENTO_CLIENTE",
+            "id_orden": str(nueva_orden_id),
+            "maquina": nombre_maquina,
+            "descripcion": descripcion,
+            "prioridad": prioridad,
+            "costo_estimado": 0.0,
+            "solicitante": session.get('nombre_usuario')
+        })
+        flash('¡Solicitud enviada con éxito! El Gerente cotizará el diagnóstico.', 'success')
+    except Exception as e:
+        print(f"Error detallado al crear orden: {e}")
+        flash('Error al generar la solicitud.')
+    return redirect(url_for('panel_cliente'))
+
+# =====================================================
+# PANEL Y ACCIONES DEL TÉCNICO (CIERRE CON COSTOS)
+# =====================================================
+@app.route('/panel_tecnico')
+def panel_tecnico():
+    if not requiere_login('tecnico'): return redirect(url_for('login'))
+    id_tecnico_uuid = uuid.UUID(session['id_usuario'])
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+
+    cursor.execute(
+        "SELECT o.id_orden, m.nombre AS maquina, eo.nombre_estado, o.descripcion, o.prioridad, ISNULL(o.costo_mano_obra, 0) as costo_mano_obra FROM Orden_Trabajo o JOIN Maquina m ON o.id_maquina = m.id_maquina JOIN Estado_Orden eo ON o.id_estado = eo.id_estado WHERE o.id_tecnico = ? ORDER BY o.fecha_creacion DESC",
+        id_tecnico_uuid
+    )
+    ordenes = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.execute("SELECT id_refaccion, codigo, nombre, stock, precio FROM Refaccion WHERE estado = 1")
+    refacciones = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.close()
+    conexion.close()
+    return render_template('panel_tecnico.html', ordenes=ordenes, refacciones=refacciones)
+
+@app.route('/tecnico/actualizar_estado/<id_orden>', methods=['POST'])
+def actualizar_estado_orden(id_orden):
+    if not requiere_login('tecnico'): return redirect(url_for('login'))
+    nuevo_estado_nombre = request.form['estado']
+    id_orden_uuid = uuid.UUID(id_orden)
+    
+    costo_adicional_refacciones = float(request.form.get('costo_refacciones', 0.0))
+
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+    cursor.execute("SELECT id_estado FROM Estado_Orden WHERE nombre_estado = ?", nuevo_estado_nombre)
+    id_estado_nuevo = cursor.fetchone()[0]
+
+    cursor.execute("SELECT ISNULL(costo_mano_obra, 0) FROM Orden_Trabajo WHERE id_orden = ?", id_orden_uuid)
+    costo_base = float(cursor.fetchone()[0])
+    costo_total_final = costo_base + costo_adicional_refacciones
+
+    if nuevo_estado_nombre.lower() == 'completada':
+        cursor.execute("UPDATE Orden_Trabajo SET id_estado = ?, fecha_fin = GETDATE() WHERE id_orden = ?", (id_estado_nuevo, id_orden_uuid))
+    elif nuevo_estado_nombre.lower() == 'en proceso':
+        cursor.execute("UPDATE Orden_Trabajo SET id_estado = ?, fecha_inicio = COALESCE(fecha_inicio, GETDATE()) WHERE id_orden = ?", (id_estado_nuevo, id_orden_uuid))
+    
+    conexion.commit()
+    cursor.close()
+    conexion.close()
+
+    enviar_evento_a_rabbitmq({
+        "evento": f"ORDEN_{nuevo_estado_nombre.upper().replace(' ', '_')}",
+        "id_orden": id_orden,
+        "tecnico": session.get('nombre_usuario'),
+        "costo_mano_obra": costo_base,
+        "costo_materiales": costo_adicional_refacciones,
+        "costo_total_liquidacion": costo_total_final,
+        "prioridad": "Alta" if nuevo_estado_nombre.lower() == 'completada' else "Media"
+    })
+
+    flash(f'Estado actualizado. Reporte financiero de ${costo_total_final:,.2f} enviado al Gerente.', 'success')
+    return redirect(url_for('panel_tecnico'))
+
+# =====================================================
+# PANEL GERENTE (VISTA GLOBAL CON CONTROL FINANCIERO)
+# =====================================================
+@app.route('/panel_gerente')
+def panel_gerente():
+    if not requiere_login('gerente'): return redirect(url_for('login'))
+    conexion = obtener_conexion()
+    cursor = conexion.cursor()
+
+    cursor.execute("SELECT o.id_orden, m.nombre AS maquina, t.nombre AS tecnico, eo.nombre_estado, o.prioridad, ISNULL(o.costo_mano_obra, 0) as costo FROM Orden_Trabajo o JOIN Maquina m ON o.id_maquina = m.id_maquina LEFT JOIN Tecnico t ON o.id_tecnico = t.id_tecnico JOIN Estado_Orden eo ON o.id_estado = eo.id_estado")
+    ordenes = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.execute("SELECT id_refaccion, codigo, nombre, stock, precio, proveedor FROM Refaccion WHERE estado = 1")
+    refacciones = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.execute("SELECT CAST(id_maquina AS VARCHAR(36)) AS id_maquina, nombre, modelo FROM Maquina WHERE activo = 1")
+    maquinas = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.execute("SELECT CAST(id_tecnico AS VARCHAR(36)) AS id_tecnico, nombre FROM Tecnico WHERE activo = 1")
+    tecnicos = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor.fetchall()]
+
+    cursor.close()
+    conexion.close()
+    return render_template('panel_gerente.html', ordenes=ordenes, refacciones=refacciones, maquinas=maquinas, tecnicos=tecnicos)
+
+# =====================================================
+# RUTA WEB: DESCARGA DIRECTA CON RUTA FIJA DE WINDOWS
+# =====================================================
+@app.route('/descargar_pdf/<id_orden>')
+def descargar_pdf(id_orden):
+    if 'id_usuario' not in session:
+        return redirect(url_for('login'))
+        
+    id_orden_limpio = id_orden.lower()
+    nombre_archivo = f"reporte_orden_{id_orden_limpio}.pdf"
+    
+    # 👇 FORZAMOS LA RUTA EXACTA DE TU COMPUTADORA
+    carpeta_pdfs = r"C:\Users\willi\OneDrive\Desktop\codigos\static\reportes"
+    ruta_completa = os.path.join(carpeta_pdfs, nombre_archivo)
+    
+    print("\n==================================================")
+    print(f"🔍 [DEBUG-FLASK] Buscando archivo en: {ruta_completa}")
+    print(f"❓ [DEBUG-FLASK] ¿Existe el archivo?: {os.path.exists(ruta_completa)}")
+    print("==================================================\n")
+    
+    if not os.path.exists(ruta_completa):
+        flash('El reporte PDF aún se está procesando. Revisa la consola.', 'error')
+        return redirect(url_for('panel_' + session.get('rol').lower()))
+        
+    try:
+        return send_from_directory(
+            directory=carpeta_pdfs,
+            path=nombre_archivo,
+            as_attachment=True,
+            download_name=f"Reporte-GearTecnic-{id_orden_limpio[:8]}.pdf"
+        )
+    except Exception as e:
+        print(f"❌ Error al transferir archivo PDF: {e}")
+        flash('No se pudo descargar el reporte.', 'error')
+        return redirect(url_for('panel_' + session.get('rol').lower()))
+
+if __name__ == '__main__':
+    app.run(debug=True, port=8080)
