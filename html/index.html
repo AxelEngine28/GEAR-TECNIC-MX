@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear Tecnic - Acceso al Sistema</title>
+    <!-- Tailwind CSS para diseño moderno -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Iconos Lucide para darle más estilo -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 min-h-screen flex flex-col md:flex-row">
+
+    <!-- SECCIÓN IZQUIERDA: LOGIN Y PRESENTACIÓN -->
+    <div class="w-full md:w-5/12 bg-white flex flex-col justify-between p-8 lg:p-12 shadow-xl z-10 border-r border-slate-100">
+        
+        <!-- Header / Logo -->
+        <div class="flex items-center gap-3">
+            <div class="bg-blue-600 text-white p-2 rounded-xl shadow-md shadow-blue-200">
+                <i data-lucide="settings" class="w-6 h-6 animate-spin-slow"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-black tracking-tight text-slate-900">GEAR <span class="text-blue-600">TECNIC</span></h1>
+                <p class="text-xs text-slate-400 font-medium tracking-wide uppercase">Industrial Maintenance</p>
+            </div>
+        </div>
+
+        <!-- Formulario Centralizado -->
+        <div class="my-auto py-8">
+            <h2 class="text-3xl font-extrabold text-slate-900 tracking-tight">¡Bienvenido de vuelta!</h2>
+            <p class="text-slate-500 mt-2 text-sm">Ingresa tus credenciales para acceder a tus órdenes y paneles de control.</p>
+
+            <!-- Alertas / Flashed Messages Modernos -->
+            {% with mensajes = get_flashed_messages() %}
+                {% if mensajes %}
+                    <div class="mt-6 bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl">
+                        <div class="flex items-start gap-3">
+                            <i data-lucide="alert-circle" class="w-5 h-5 text-red-500 shrink-0 mt-0.5"></i>
+                            <ul class="text-sm text-red-700 font-medium space-y-1">
+                            {% for m in mensajes %}
+                                <li>{{ m }}</li>
+                            {% endfor %}
+                            </ul>
+                        </div>
+                    </div>
+                {% endif %}
+            {% endwith %}
+
+            <!-- Formulario -->
+            <form action="{{ url_for('login') }}" method="POST" class="mt-8 space-y-5">
+                <div>
+                    <label for="nombre_usuario" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Usuario</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
+                            <i data-lucide="user" class="w-5 h-5"></i>
+                        </span>
+                        <input type="text" id="nombre_usuario" name="nombre_usuario" required
+                            placeholder="ej. juan.perez"
+                            class="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all text-sm font-medium">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="contraseña" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Contraseña</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
+                            <i data-lucide="lock" class="w-5 h-5"></i>
+                        </span>
+                        <input type="password" id="contraseña" name="contraseña" required
+                            placeholder="••••••••"
+                            class="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white transition-all text-sm font-medium">
+                    </div>
+                </div>
+
+                <button type="submit" 
+                    class="w-full bg-slate-900 hover:bg-blue-600 text-white font-semibold py-3.5 px-4 rounded-xl shadow-lg hover:shadow-xl hover:shadow-blue-100 transition-all duration-200 flex items-center justify-center gap-2 text-sm mt-2 cursor-pointer">
+                    Entrar al Sistema
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- Footer Izquierdo -->
+        <div class="border-t border-slate-100 pt-6 text-center md:text-left">
+            <p class="text-sm text-slate-500 font-medium">
+                ¿No tienes una cuenta aún? 
+                <a href="{{ url_for('registrar') }}" class="text-blue-600 hover:text-blue-700 font-bold transition-colors underline decoration-2 underline-offset-4">Regístrate gratis</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- SECCIÓN DERECHA: CATÁLOGO COMERCIAL INTERACTIVO -->
+    <div class="w-full md:w-7/12 flex flex-col p-8 lg:p-12 justify-start max-h-screen overflow-y-auto">
+        <div class="max-w-3xl w-full mx-auto">
+            <div class="mb-6">
+                <span class="bg-blue-100 text-blue-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wider">Catálogo Público</span>
+                <h2 class="text-2xl font-black text-slate-900 mt-2">Explora nuestros equipos y refacciones</h2>
+                <p class="text-sm text-slate-500">Inicia sesión o regístrate para levantar órdenes de mantenimiento o adquirir productos.</p>
+            </div>
+
+            <!-- Navegación de Pestañas (Tabs) -->
+            <div class="flex border-b border-slate-200 gap-6 mb-6">
+                <button onclick="cambiarTab('maquinas')" id="btn-maquinas" class="tab-btn pb-3 text-sm font-bold text-blue-600 border-b-2 border-blue-600 transition-all flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="cpu" class="w-4 h-4"></i> Máquinas de Catálogo
+                </button>
+                <button onclick="cambiarTab('refacciones')" id="btn-refacciones" class="tab-btn pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition-all flex items-center gap-2 cursor-pointer">
+                    <i data-lucide="wrench" class="w-4 h-4"></i> Inventario de Refacciones
+                </button>
+            </div>
+
+            <!-- Contenido: Máquinas -->
+            <div id="tab-maquinas" class="tab-content grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {% if maquinas %}
+                    {% for m in maquinas %}
+                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between group">
+                        <div>
+                            <div class="bg-slate-100 text-slate-600 p-2.5 rounded-xl w-fit group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors">
+                                <i data-lucide="package" class="w-5 h-5"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-900 mt-4 text-base">{{ m.nombre }}</h3>
+                            <p class="text-xs text-slate-400 font-medium mt-1">Modelo: {{ m.modelo }}</p>
+                        </div>
+                        <div class="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between">
+                            <span class="text-lg font-extrabold text-slate-900">${{ "{:,.2f}".format(m.precio_venta) }} <span class="text-xs text-slate-400 font-medium">MXN</span></span>
+                            <span class="text-xs font-bold text-blue-600 flex items-center gap-1 bg-blue-50 px-2 py-1 rounded-lg">
+                                Disponible
+                            </span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="col-span-2 text-center py-12 bg-white rounded-2xl border border-slate-100">
+                        <i data-lucide="inbox" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                        <p class="text-sm text-slate-400 font-medium mt-2">No hay maquinaria en el catálogo comercial en este momento.</p>
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- Contenido: Refacciones -->
+            <div id="tab-refacciones" class="tab-content hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {% if refacciones %}
+                    {% for r in refacciones %}
+                    <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-start">
+                                <span class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg font-mono font-bold">{{ r.codigo }}</span>
+                                <span class="text-xs font-bold {% if r.stock > 5 %}text-emerald-600 bg-emerald-50{% else %}text-amber-600 bg-amber-50{% endif %} px-2 py-1 rounded-lg">
+                                    Stock: {{ r.stock }} pzas
+                                </span>
+                            </div>
+                            <h3 class="font-bold text-slate-900 mt-4 text-base">{{ r.nombre }}</h3>
+                        </div>
+                        <div class="mt-6 pt-4 border-t border-slate-50 flex items-center justify-between">
+                            <span class="text-lg font-extrabold text-slate-900">${{ "{:,.2f}".format(r.precio) }} <span class="text-xs text-slate-400 font-medium">MXN</span></span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="col-span-2 text-center py-12 bg-white rounded-2xl border border-slate-100">
+                        <i data-lucide="inbox" class="w-8 h-8 text-slate-300 mx-auto"></i>
+                        <p class="text-sm text-slate-400 font-medium mt-2">No hay refacciones registradas en el inventario.</p>
+                    </div>
+                {% endif %}
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Scripts de interactividad rápida -->
+    <script>
+        // Inicializar iconos de Lucide
+        lucide.createIcons();
+
+        // Control dinámico de las pestañas del catálogo público
+        function cambiarTab(tab) {
+            document.getElementById('tab-maquinas').classList.add('hidden');
+            document.getElementById('tab-refacciones').classList.add('hidden');
+            document.getElementById('btn-maquinas').className = "tab-btn pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition-all flex items-center gap-2 cursor-pointer";
+            document.getElementById('btn-refacciones').className = "tab-btn pb-3 text-sm font-bold text-slate-400 border-b-2 border-transparent hover:text-slate-600 transition-all flex items-center gap-2 cursor-pointer";
+
+            if (tab === 'maquinas') {
+                document.getElementById('tab-maquinas').classList.remove('hidden');
+                document.getElementById('btn-maquinas').className = "tab-btn pb-3 text-sm font-bold text-blue-600 border-b-2 border-blue-600 transition-all flex items-center gap-2 cursor-pointer";
+            } else {
+                document.getElementById('tab-refacciones').classList.remove('hidden');
+                document.getElementById('btn-refacciones').className = "tab-btn pb-3 text-sm font-bold text-blue-600 border-b-2 border-blue-600 transition-all flex items-center gap-2 cursor-pointer";
+            }
+        }
+    </script>
+    <style>
+        .animate-spin-slow {
+            animation: spin 8s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</body>
+</html>

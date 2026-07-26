@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear Tecnic - Panel del Gerente</title>
+    <!-- Tailwind CSS Integrado -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Iconos Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 font-sans text-slate-800 min-h-screen flex flex-col">
+
+    <!-- =====================================================
+       HEADER / NAVBAR PRINCIPAL (Estilo Gerencial)
+       ===================================================== -->
+    <header class="bg-slate-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            
+            <!-- Logo -->
+            <div class="flex items-center gap-2.5 shrink-0">
+                <div class="bg-blue-600 text-white p-1.5 rounded-lg">
+                    <i data-lucide="settings" class="w-5 h-5 animate-spin-slow"></i>
+                </div>
+                <h1 class="text-lg font-black tracking-tight">GEAR <span class="text-blue-500">TECNIC</span></h1>
+            </div>
+
+            <!-- Identificador de Rol Directivo -->
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 text-xs font-medium bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-xl">
+                    <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                    <span class="text-red-400 font-bold">Administrador:</span>
+                    <span class="text-white font-bold">{{ session['nombre_usuario'] }}</span>
+                </div>
+                <a href="{{ url_for('logout') }}" 
+                    class="bg-slate-800 hover:bg-red-500 text-slate-300 hover:text-white font-bold text-xs px-3 py-2 rounded-xl transition-all flex items-center gap-1.5">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    Cerrar Sesión
+                </a>
+            </div>
+
+        </div>
+    </header>
+
+    <!-- Sub-Navbar de Navegación Rápida -->
+    <nav class="bg-white border-b border-slate-200 shadow-xs hidden md:block">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-6">
+            <a href="#modulo-ordenes" class="py-3 text-xs font-bold text-blue-600 border-b-2 border-blue-600 flex items-center gap-1.5"><i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> Órdenes de Trabajo</a>
+            <a href="#modulo-inventario" class="py-3 text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1.5"><i data-lucide="package" class="w-3.5 h-3.5"></i> Inventario de Refacciones</a>
+            <a href="#modulo-catalogo" class="py-3 text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1.5"><i data-lucide="layers" class="w-3.5 h-3.5"></i> Catálogo General</a>
+            <a href="#modulo-operaciones" class="py-3 text-xs font-bold text-slate-500 hover:text-slate-900 flex items-center gap-1.5"><i data-lucide="sliders" class="w-3.5 h-3.5"></i> Consola de Operaciones</a>
+        </div>
+    </nav>
+
+    <!-- =====================================================
+       CONTENIDO DE ADMINISTRACIÓN GLOBAL
+       ===================================================== -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+        <!-- Notificaciones de Flask (Flashed Messages) -->
+        {% with mensajes = get_flashed_messages() %}
+            {% if mensajes %}
+                <div class="bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-xl shadow-xs">
+                    <div class="flex items-start gap-3">
+                        <i data-lucide="info" class="w-5 h-5 text-blue-500 shrink-0 mt-0.5"></i>
+                        <ul class="text-sm text-blue-800 font-semibold space-y-1">
+                        {% for m in mensajes %}
+                            <li>{{ m }}</li>
+                        {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <!-- METRIC CARDS (Para apantallar en la expo) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Órdenes Activas</span>
+                    <h3 class="text-2xl font-black text-slate-900 mt-1">{{ ordenes|length }}</h3>
+                </div>
+                <div class="bg-blue-50 text-blue-600 p-3 rounded-xl"><i data-lucide="file-text" class="w-6 h-6"></i></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Línea de Refacciones</span>
+                    <h3 class="text-2xl font-black text-slate-900 mt-1">{{ refacciones|length }} ítems</h3>
+                </div>
+                <div class="bg-emerald-50 text-emerald-600 p-3 rounded-xl"><i data-lucide="wrench" class="w-6 h-6"></i></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Catálogo Público</span>
+                    <h3 class="text-2xl font-black text-slate-900 mt-1">{{ maquinas|length }} Equipos</h3>
+                </div>
+                <div class="bg-purple-50 text-purple-600 p-3 rounded-xl"><i data-lucide="cpu" class="w-6 h-6"></i></div>
+            </div>
+        </div>
+
+        <!-- SECCIÓN 1: TODAS LAS ÓRDENES DEL SISTEMA -->
+        <section id="modulo-ordenes" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-6 border-b border-slate-100 bg-slate-50/50">
+                <h2 class="text-lg font-black text-slate-900 flex items-center gap-2"><i data-lucide="activity" class="text-blue-600 w-5 h-5"></i> Monitoreo Central de Órdenes de Trabajo</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Control global de incidencias, técnicos asignados y presupuestos bases del sistema.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                            <th class="p-4">Máquina</th>
+                            <th class="p-4">Técnico Asignado</th>
+                            <th class="p-4 text-center">Estado</th>
+                            <th class="p-4 text-center">Prioridad</th>
+                            <th class="p-4 text-right">Mano de Obra</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
+                        {% if ordenes %}
+                            {% for o in ordenes %}
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="p-4">
+                                    <div class="font-bold text-slate-900">{{ o.maquina }}</div>
+                                    <div class="text-[11px] text-slate-400 uppercase mt-0.5 tracking-wide">{{ o.tipo_propietario }}</div>
+                                </td>
+                                <td class="p-4 text-slate-600 font-semibold">
+                                    {% if o.tecnico %}{{ o.tecnico }}{% else %}<span class="text-xs font-normal text-slate-400 italic flex items-center gap-1"><i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Sin asignar</span>{% endif %}
+                                </td>
+                                <td class="p-4 text-center">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold
+                                        {% if o.nombre_estado == 'Pendiente' %}bg-rose-50 text-rose-700 border border-rose-200
+                                        {% elif o.nombre_estado == 'En proceso' %}bg-amber-50 text-amber-700 border border-amber-200
+                                        {% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
+                                        {{ o.nombre_estado }}
+                                    </span>
+                                </td>
+                                <td class="p-4 text-center">
+                                    <span class="inline-block px-2 py-0.5 text-xs font-bold rounded-md
+                                        {% if o.prioridad == 'Alta' %}bg-red-900/10 text-red-700
+                                        {% elif o.prioridad == 'Media' %}bg-amber-900/10 text-amber-700
+                                        {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                        {{ o.prioridad }}
+                                    </span>
+                                </td>
+                                <td class="p-4 text-right font-mono font-bold text-slate-900">
+                                    ${{ "{:,.2f}".format(o.costo) }} <span class="text-[10px] text-slate-400 font-medium">MXN</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="p-8 text-center text-slate-400 font-medium">No existen órdenes registradas en el servidor.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 2: INVENTARIO GLOBAL DE REFACCIONES -->
+        <section id="modulo-inventario" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-6 border-b border-slate-100 bg-slate-50/50">
+                <h2 class="text-lg font-black text-slate-900 flex items-center gap-2"><i data-lucide="box" class="text-emerald-600 w-5 h-5"></i> Inventario Almacén de Refacciones</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Stock de seguridad y costos unitarios de insumos mecánicos y eléctricos.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                            <th class="p-4">Código</th>
+                            <th class="p-4">Descripción de Refacción</th>
+                            <th class="p-4 text-center">Existencias</th>
+                            <th class="p-4 text-right">Precio Unitario</th>
+                            <th class="p-4">Proveedor Oficial</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
+                        {% if refacciones %}
+                            {% for r in refacciones %}
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="p-4 font-mono text-xs text-slate-500 font-bold">{{ r.codigo }}</td>
+                                <td class="p-4 font-bold text-slate-900">{{ r.nombre }}</td>
+                                <td class="p-4 text-center">
+                                    <span class="inline-block px-2.5 py-0.5 text-xs font-bold rounded-md {% if r.stock > 5 %}text-emerald-700 bg-emerald-50{% else %}text-rose-700 bg-rose-50{% endif %}">
+                                        {{ r.stock }} pzas
+                                    </span>
+                                </td>
+                                <td class="p-4 text-right font-mono font-bold text-slate-900">${{ "{:,.2f}".format(r.precio) }}</td>
+                                <td class="p-4 text-slate-500 text-xs">{{ r.proveedor if r.proveedor else 'Sin proveedor asignado' }}</td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="p-8 text-center text-slate-400 font-medium">Almacén vacío. Registre refacciones en la consola inferior.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 3: CATÁLOGO DE MAQUINARIA -->
+        <section id="modulo-catalogo" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="p-6 border-b border-slate-100 bg-slate-50/50">
+                <h2 class="text-lg font-black text-slate-900 flex items-center gap-2"><i data-lucide="cpu" class="text-purple-600 w-5 h-5"></i> Catálogo de Equipos Registrados</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Control de maquinaria registrada para venta comercial o mapeada por usuarios externos.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-600 text-xs font-bold uppercase tracking-wider border-b border-slate-200">
+                            <th class="p-4">Identificador Único</th>
+                            <th class="p-4">Nombre de la Máquina</th>
+                            <th class="p-4">Modelo</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm font-medium text-slate-700">
+                        {% if maquinas %}
+                            {% for m in maquinas %}
+                            <tr class="hover:bg-slate-50/70 transition-colors">
+                                <td class="p-4 font-mono text-[11px] text-slate-400 select-all">{{ m.id_maquina }}</td>
+                                <td class="p-4 font-bold text-slate-900">{{ m.nombre }}</td>
+                                <td class="p-4 text-slate-500 text-xs font-semibold"><span class="bg-slate-100 px-2 py-1 rounded-md">{{ m.modelo }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="3" class="p-8 text-center text-slate-400 font-medium">No se han publicado maquinarias en el sistema global.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- =====================================================
+           CONSOLA DE OPERACIONES (FORMULARIOS INTEGRADOS)
+           ===================================================== -->
+        <section id="modulo-operaciones" class="space-y-6">
+            <div class="border-b border-slate-200 pb-3">
+                <h2 class="text-xl font-black text-slate-900 flex items-center gap-2"><i data-lucide="sliders" class="text-slate-900 w-5 h-5"></i> Consola Administrativa</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Herramientas operativas de inserción directa para flujos de datos en SQL Server.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- FORMULARIO: CREAR ORDEN CON COSTO -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+                            <i data-lucide="plus-circle" class="text-blue-600 w-4 h-4"></i> Asignar Nueva Orden de Trabajo
+                        </h3>
+                        <form action="{{ url_for('crear_orden') }}" method="POST" class="space-y-3.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Máquina Target</label>
+                                <select name="id_maquina" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                    <option value="" disabled selected>-- Eliga un equipo --</option>
+                                    {% for m in maquinas %}
+                                        <option value="{{ m.id_maquina }}">{{ m.nombre }} (ID: {{ m.id_maquina[:8] }}...)</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Técnico Asignado</label>
+                                <select name="id_tecnico" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                    <option value="" disabled selected>-- Seleccione Operador --</option>
+                                    {% for t in tecnicos %}
+                                        <option value="{{ t.id_tecnico }}">{{ t.nombre }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Prioridad</label>
+                                    <select name="prioridad" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                        <option value="Baja">Baja</option>
+                                        <option value="Media">Media</option>
+                                        <option value="Alta">Alta 🚨</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Costo Mano Obra ($)</label>
+                                    <input type="number" step="0.01" name="costo_mano_obra" placeholder="0.00" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium font-mono">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Diagnóstico Inicial / Reporte Técnico</label>
+                                <textarea name="descripcion" rows="2" placeholder="Falla reportada en..." required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium"></textarea>
+                            </div>
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-xs cursor-pointer uppercase tracking-wider">Despachar e Informar Broker</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- FORMULARIO: REGISTRAR NUEVO EMPLEADO -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+                            <i data-lucide="user-plus" class="text-slate-900 w-4 h-4"></i> Pre-Registro de Personal Operativo
+                        </h3>
+                        <form action="{{ url_for('gerente_crear_usuario') }}" method="POST" class="space-y-4">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nombre de Usuario / Alias</label>
+                                <input type="text" name="nombre_usuario" placeholder="ej. tecnico.mecanico" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Contraseña de Acceso de Fábrica</label>
+                                <input type="password" name="contraseña" placeholder="••••••••" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Rol Estructural del Sistema</label>
+                                <select name="rol" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                    <option value="Tecnico">Técnico (Ingeniero de Campo)</option>
+                                    <option value="Gerente">Gerente (Acceso Administrativo Completo)</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="w-full bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-xs cursor-pointer uppercase tracking-wider">Dar de Alta Credenciales</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- FORMULARIO: REGISTRAR REFACCIÓN -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+                            <i data-lucide="package-plus" class="text-emerald-600 w-4 h-4"></i> Alta de Refacciones al Inventario
+                        </h3>
+                        <form action="{{ url_for('crear_refaccion') }}" method="POST" class="space-y-3.5">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Código Único (SKU)</label>
+                                    <input type="text" name="codigo" placeholder="REF-XXXX" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nombre Comercial</label>
+                                    <input type="text" name="nombre" placeholder="Banda Dentada, Balero" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Stock Inicial</label>
+                                    <input type="number" name="stock" placeholder="0" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Precio Unitario ($)</label>
+                                    <input type="number" step="0.01" name="precio" placeholder="0.00" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium font-mono">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Proveedor Corporativo</label>
+                                <input type="text" name="proveedor" placeholder="Steren, Siemens S.A." required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                            </div>
+                            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-xs cursor-pointer uppercase tracking-wider">Almacenar Refacción</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- FORMULARIO: REGISTRAR MÁQUINA EN CATÁLOGO -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-sm font-black text-slate-900 flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
+                            <i data-lucide="monitor" class="text-purple-600 w-4 h-4"></i> Publicar Nueva Máquina en Catálogo
+                        </h3>
+                        <form action="{{ url_for('crear_maquina_catalogo') }}" method="POST" class="space-y-4">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nombre de la Maquinaria</label>
+                                <input type="text" name="nombre" placeholder="Motor Trifásico, PLC Industrial" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Modelo / Identificador Técnico</label>
+                                    <input type="text" name="modelo" placeholder="GT-MOD-X" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Precio de Venta Comercial ($)</label>
+                                    <input type="number" step="0.01" name="precio_venta" placeholder="0.00" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:bg-white transition-all font-medium font-mono">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-xs cursor-pointer uppercase tracking-wider">Publicar en Catálogo Comercial</button>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-12 py-6 text-center text-xs text-slate-400 font-medium">
+        &copy; 2026 Gear Tecnic System. Consola de Control de Servidor.
+    </footer>
+
+    <!-- Inicialización de los iconos Lucide -->
+    <script>
+        lucide.createIcons();
+    </script>
+    <style>
+        .animate-spin-slow {
+            animation: spin 12s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</body>
+</html>

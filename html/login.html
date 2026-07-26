@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gear Tecnic - Registro</title>
+    <!-- Tailwind CSS Integrado -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Iconos Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-900 font-sans text-slate-800 min-h-screen flex flex-col justify-between items-center px-4 py-8">
+
+    <!-- Contenedor Espaciador Superior -->
+    <div></div>
+
+    <!-- TARJETA CENTRAL DE REGISTRO -->
+    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-8 space-y-6">
+        
+        <!-- Encabezado / Logo -->
+        <div class="text-center space-y-2">
+            <div class="inline-flex bg-blue-600 text-white p-2.5 rounded-xl shadow-md shadow-blue-500/20">
+                <i data-lucide="user-plus" class="w-6 h-6"></i>
+            </div>
+            <h1 class="text-xl font-black tracking-tight text-slate-900">GEAR <span class="text-blue-500">TECNIC</span></h1>
+            <p class="text-xs text-slate-400 font-bold uppercase tracking-wider">Regístrate en la plataforma</p>
+        </div>
+
+        <!-- Notificaciones de Flask (Flashed Messages) -->
+        {% with mensajes = get_flashed_messages() %}
+            {% if mensajes %}
+                <div class="bg-rose-50 border-l-4 border-rose-500 p-4 rounded-r-xl">
+                    <div class="flex items-start gap-2.5">
+                        <i data-lucide="alert-circle" class="w-4 h-4 text-rose-500 shrink-0 mt-0.5"></i>
+                        <ul class="text-xs text-rose-800 font-semibold space-y-1">
+                        {% for m in mensajes %}
+                            <li>{{ m }}</li>
+                        {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <!-- Formulario -->
+        <form action="{{ url_for('registrar') }}" method="POST" class="space-y-4">
+            
+            <!-- Campo: Nombre Completo -->
+            <div>
+                <label for="nombre_completo" class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Nombre Completo</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                        <i data-lucide="user" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" id="nombre_completo" name="nombre_completo" placeholder="ej. Juan Pérez" required 
+                        class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-all">
+                </div>
+            </div>
+
+            <!-- Campo: Correo Electrónico -->
+            <div>
+                <label for="correo" class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Correo Electrónico</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                        <i data-lucide="mail" class="w-4 h-4"></i>
+                    </span>
+                    <input type="email" id="correo" name="correo" placeholder="usuario@empresa.com" required 
+                        class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-all">
+                </div>
+            </div>
+
+            <!-- Campo: Nombre de Usuario -->
+            <div>
+                <label for="nombre_usuario" class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Nombre de Usuario (Login)</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                        <i data-lucide="at-sign" class="w-4 h-4"></i>
+                    </span>
+                    <input type="text" id="nombre_usuario" name="nombre_usuario" placeholder="ej. juan.mecanico" required 
+                        class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-all">
+                </div>
+            </div>
+
+            <!-- Campo: Contraseña -->
+            <div>
+                <label for="contraseña" class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Contraseña</label>
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
+                    </span>
+                    <input type="password" id="contraseña" name="contraseña" placeholder="••••••••" required 
+                        class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white transition-all">
+                </div>
+            </div>
+
+            <!-- Botón Submit -->
+            <button type="submit" 
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-3 rounded-xl transition-all shadow-md shadow-blue-500/10 cursor-pointer uppercase tracking-wider mt-2">
+                Crear mi Cuenta
+            </button>
+        </form>
+
+        <!-- Link de Retorno -->
+        <div class="text-center pt-2 border-t border-slate-100">
+            <p class="text-xs text-slate-400 font-medium">¿Ya tienes cuenta? 
+                <a href="{{ url_for('login') if 'login' in ref else '#' }}" class="text-blue-500 font-bold hover:underline">Inicia Sesión</a>
+            </p>
+        </div>
+
+    </div>
+
+    <!-- Footer Corporativo -->
+    <footer class="text-center text-[11px] text-slate-500 font-medium mt-8">
+        &copy; 2026 Gear Tecnic System. Registro de Operadores Autorizados.
+    </footer>
+
+    <!-- Inicialización de los iconos Lucide -->
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>
